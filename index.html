@@ -49,6 +49,12 @@ button{cursor:pointer}
 .btn:hover{filter:brightness(1.07)}
 .btn.ghost{background:transparent;border:1px solid var(--line);color:var(--ink)}
 .btn.danger{background:var(--crit);color:#fff}
+td.act{text-align:right;white-space:nowrap;width:1%}
+.rowdel{border:1px solid var(--line);background:var(--surface);color:var(--crit);border-radius:6px;padding:4px 10px;font-size:12.5px;font-weight:600}
+.rowdel:hover{border-color:var(--crit);background:var(--crit-bg)}
+.rowdel.confirm{background:var(--crit);border-color:var(--crit);color:#fff}
+.rowdel:disabled{opacity:.6;cursor:default}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
 
 main{padding-block:22px 48px;display:flex;flex-direction:column;gap:18px}
 .notice{background:var(--warn-bg);color:var(--warn);border-radius:8px;padding:10px 14px;font-size:13.5px;display:flex;gap:12px;align-items:center;flex-wrap:wrap}
@@ -167,7 +173,7 @@ textarea{resize:vertical;min-height:70px}
         <select id="fStage" aria-label="Filter by stage"></select>
       </div>
       <div class="tablewrap" id="tableWrap"><table>
-        <thead><tr><th>Partner</th><th>Type</th><th>Stage</th><th class="num">Athletes</th><th>Next step</th></tr></thead>
+        <thead><tr><th>Partner</th><th>Type</th><th>Stage</th><th class="num">Athletes</th><th>Next step</th><th><span class="sr">Actions</span></th></tr></thead>
         <tbody id="rows"></tbody>
       </table></div>
       <div class="empty" id="empty" hidden>
@@ -394,12 +400,34 @@ function render() {
       <td>${esc(p.type)}</td>
       <td><span class="pill" style="--c:${s.c}"><span class="dot"></span>${esc(s.t)}</span></td>
       <td class="num">${p.athletes ? esc(p.athletes) : "–"}</td>
-      <td>${p.next ? `<div>${esc(p.next)}</div>` : ""}${when ? `<div class="due ${dc}">${esc(when)}</div>` : ""}</td></tr>`;
+      <td>${p.next ? `<div>${esc(p.next)}</div>` : ""}${when ? `<div class="due ${dc}">${esc(when)}</div>` : ""}</td>
+      <td class="act">${canWrite ? `<button type="button" class="rowdel" aria-label="Delete ${esc(p.name)}">Delete</button>` : ""}</td></tr>`;
   }).join("");
   document.querySelectorAll("#rows tr").forEach((tr) => {
     const go = () => openEditor(L.find((p) => p.id === tr.dataset.id));
-    tr.onclick = go;
-    tr.onkeydown = (e) => { if (e.key === "Enter") go(); };
+    tr.onclick = (e) => { if (!e.target.closest(".rowdel")) go(); };
+    tr.onkeydown = (e) => { if (e.key === "Enter" && !e.target.closest(".rowdel")) go(); };
+    const del = tr.querySelector(".rowdel");
+    if (!del) return;
+    let timer;
+    del.onclick = async (e) => {
+      e.stopPropagation();
+      if (!del.classList.contains("confirm")) {
+        del.classList.add("confirm");
+        del.textContent = "Confirm delete";
+        timer = setTimeout(() => { del.classList.remove("confirm"); del.textContent = "Delete"; }, 4000);
+        return;
+      }
+      clearTimeout(timer);
+      del.disabled = true;
+      try {
+        await removePartner(tr.dataset.id);
+        toast("Partner deleted");
+      } catch (err) {
+        del.disabled = false;
+        toast(errText(err));
+      }
+    };
   });
   $("#empty").hidden = L.length > 0;
   $("#tableWrap").hidden = L.length === 0 || rows.length === 0;
