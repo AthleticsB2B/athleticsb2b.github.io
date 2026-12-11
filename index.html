@@ -147,8 +147,8 @@ textarea{resize:vertical;min-height:70px}
 
 <main class="wrap">
   <section class="kpis" aria-label="Summary">
-    <div class="kpi"><div class="l">Open pipeline</div><div class="v" id="kOpen">0</div><div class="s" id="kOpenV">MAD 0 in play</div></div>
-    <div class="kpi"><div class="l">Booked camps</div><div class="v" id="kBooked">0</div><div class="s" id="kBookedV">MAD 0 confirmed</div></div>
+    <div class="kpi"><div class="l">Open pipeline</div><div class="v" id="kOpen">0</div><div class="s" id="kOpenV">partners in progress</div></div>
+    <div class="kpi"><div class="l">Booked camps</div><div class="v" id="kBooked">0</div><div class="s" id="kBookedV">camps and partners won</div></div>
     <div class="kpi"><div class="l">Win rate</div><div class="v" id="kWin">–</div><div class="s" id="kWinS">booked vs. lost</div></div>
     <div class="kpi" id="kDueBox"><div class="l">Follow-ups due</div><div class="v" id="kDue">0</div><div class="s" id="kDueS">next 7 days</div></div>
   </section>
@@ -167,7 +167,7 @@ textarea{resize:vertical;min-height:70px}
         <select id="fStage" aria-label="Filter by stage"></select>
       </div>
       <div class="tablewrap" id="tableWrap"><table>
-        <thead><tr><th>Partner</th><th>Type</th><th>Stage</th><th class="num">Athletes</th><th class="num">Value (MAD)</th><th>Next step</th></tr></thead>
+        <thead><tr><th>Partner</th><th>Type</th><th>Stage</th><th class="num">Athletes</th><th>Next step</th></tr></thead>
         <tbody id="rows"></tbody>
       </table></div>
       <div class="empty" id="empty" hidden>
@@ -205,7 +205,6 @@ textarea{resize:vertical;min-height:70px}
       <label>Contact email / phone<input id="f-email" maxlength="120"></label>
       <label>Sport<input id="f-sport" maxlength="60" placeholder="Football, athletics…"></label>
       <label>Athletes (approx.)<input id="f-athletes" type="number" min="0" step="1" inputmode="numeric"></label>
-      <label>Estimated value (MAD)<input id="f-value" type="number" min="0" step="100" inputmode="numeric"></label>
       <label>Camp dates<input id="f-dates" maxlength="60" placeholder="e.g. 12–19 Jul 2026"></label>
       <label class="full">Next step<input id="f-next" maxlength="140" placeholder="e.g. Send proposal with pricing"></label>
       <label>Next step date<input id="f-nextDate" type="date"></label>
@@ -243,13 +242,12 @@ const STAGES = [
 const TYPES = ["Club / Academy", "Federation", "Agency", "University", "Service supplier", "Corporate"];
 const OPEN = ["prospect", "contacted", "qualified", "proposal"];
 const WON = ["booked", "retained"];
-const FIELDS = ["name", "type", "stage", "country", "city", "contact", "email", "sport", "athletes", "value", "dates", "next", "nextDate", "source", "notes"];
+const FIELDS = ["name", "type", "stage", "country", "city", "contact", "email", "sport", "athletes", "dates", "next", "nextDate", "source", "notes"];
 
 const $ = (s) => document.querySelector(s);
 const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const stageOf = (k) => STAGES.find((s) => s.k === k) || STAGES[0];
 const stageIndex = (k) => STAGES.findIndex((s) => s.k === k);
-const mad = (n) => "MAD " + Math.round(n || 0).toLocaleString("en-US");
 const today = () => {
   const d = AS_OF_DATE ? new Date(AS_OF_DATE + "T00:00:00") : new Date();
   d.setHours(0, 0, 0, 0);
@@ -311,13 +309,14 @@ async function savePartner(id, rec) {
   if (mode === "shared") {
     if (id) {
       const old = partners.find((p) => p.id === id) || {};
-      await coll.doc(id).set({ ...rec, createdAt: old.createdAt || now, updatedAt: now });
+      const { id: _id, ...keep } = old;
+      await coll.doc(id).set({ ...keep, ...rec, createdAt: old.createdAt || now, updatedAt: now });
     } else {
       await coll.add({ ...rec, createdAt: now, updatedAt: now });
     }
     return;
   }
-  if (id) partners = partners.map((p) => (p.id === id ? { ...rec, id, createdAt: p.createdAt, updatedAt: now } : p));
+  if (id) partners = partners.map((p) => (p.id === id ? { ...p, ...rec, id, updatedAt: now } : p));
   else partners.push({ ...rec, id: "p" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), createdAt: now, updatedAt: now });
   lsSave();
   render();
@@ -346,9 +345,7 @@ function render() {
   const lost = L.filter((p) => p.stage === "lost");
 
   $("#kOpen").textContent = open.length;
-  $("#kOpenV").textContent = mad(sum(open)) + " in play";
   $("#kBooked").textContent = won.length;
-  $("#kBookedV").textContent = mad(sum(won)) + " confirmed";
   const closed = won.length + lost.length;
   $("#kWin").textContent = closed ? Math.round((won.length / closed) * 100) + "%" : "–";
   $("#kWinS").textContent = closed ? `${won.length} won · ${lost.length} lost` : "no closed deals yet";
@@ -366,9 +363,8 @@ function render() {
   // pipeline
   $("#pipe").innerHTML = STAGES.map((s) => {
     const g = L.filter((p) => p.stage === s.k);
-    const v = sum(g);
     return `<button type="button" class="st" style="--c:${s.c}" data-stage="${s.k}" aria-pressed="${filt.stage === s.k}">
-      <span class="n">${g.length}</span><span class="t">${esc(s.t)}</span><span class="m">${v ? mad(v) : "&nbsp;"}</span></button>`;
+      <span class="n">${g.length}</span><span class="t">${esc(s.t)}</span></button>`;
   }).join("");
   document.querySelectorAll(".st").forEach((b) => {
     b.onclick = () => {
@@ -398,7 +394,6 @@ function render() {
       <td>${esc(p.type)}</td>
       <td><span class="pill" style="--c:${s.c}"><span class="dot"></span>${esc(s.t)}</span></td>
       <td class="num">${p.athletes ? esc(p.athletes) : "–"}</td>
-      <td class="num">${p.value ? Math.round(p.value).toLocaleString("en-US") : "–"}</td>
       <td>${p.next ? `<div>${esc(p.next)}</div>` : ""}${when ? `<div class="due ${dc}">${esc(when)}</div>` : ""}</td></tr>`;
   }).join("");
   document.querySelectorAll("#rows tr").forEach((tr) => {
@@ -490,7 +485,7 @@ $("#form").onsubmit = async (e) => {
   const rec = {};
   FIELDS.forEach((k) => {
     let v = $("#f-" + k).value.trim();
-    if (k === "athletes" || k === "value") v = v === "" ? 0 : Math.max(0, +v || 0);
+    if (k === "athletes") v = v === "" ? 0 : Math.max(0, +v || 0);
     rec[k] = v;
   });
   if (!rec.name) return showErr("Add the organisation name to save this partner.");
